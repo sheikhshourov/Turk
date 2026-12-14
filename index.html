@@ -7,7 +7,35 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Turk-Work Pro - Advanced Daily Tracker</title>
-    <link rel="icon" type="image/png" href="0102.png">
+    <link rel="icon" id="siteFavicon" type="image/png" href="https://lh3.googleusercontent.com/d/1Clc2JgMbH54JVPL2eNA2yBNsiBHy8XY6=w128">
+    <link rel="shortcut icon" id="siteShortcutFavicon" type="image/png" href="https://lh3.googleusercontent.com/d/1Clc2JgMbH54JVPL2eNA2yBNsiBHy8XY6=w128">
+    <link rel="apple-touch-icon" href="https://lh3.googleusercontent.com/d/1Clc2JgMbH54JVPL2eNA2yBNsiBHy8XY6=w180">
+    <script>
+        (function () {
+            var driveId = '1Clc2JgMbH54JVPL2eNA2yBNsiBHy8XY6';
+            var fallbacks = [
+                'https://drive.google.com/thumbnail?id=' + driveId + '&sz=w128',
+                'https://drive.google.com/uc?export=view&id=' + driveId
+            ];
+            var idx = 0;
+            function tryFallback() {
+                if (idx >= fallbacks.length) return;
+                var nextUrl = fallbacks[idx++];
+                var img = new Image();
+                img.onload = function () {
+                    var icon = document.getElementById('siteFavicon');
+                    var shortcut = document.getElementById('siteShortcutFavicon');
+                    if (icon) icon.href = nextUrl;
+                    if (shortcut) shortcut.href = nextUrl;
+                };
+                img.onerror = tryFallback;
+                img.src = nextUrl;
+            }
+            var primaryImg = new Image();
+            primaryImg.onerror = tryFallback;
+            primaryImg.src = 'https://lh3.googleusercontent.com/d/' + driveId + '=w128';
+        })();
+    </script>
     <script>
         // Prevent "t.getBoundingClientRect is not a function" when preview sandbox listeners inspect non-Element targets
         (function () {
