@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>Turk-Work Pro - Advanced Daily Tracker</title>
     <link rel="icon" type="image/png" href="0102.png">
     <script>
@@ -331,7 +334,7 @@
             justify-content: center;
             padding: 16px;
         }
- 
+
         @keyframes welcomePopScale {
             0% { opacity: 0; transform: scale(0.9) translateY(16px); }
             100% { opacity: 1; transform: scale(1) translateY(0); }
@@ -1858,6 +1861,9 @@
     }
 
     window.onload = function() {
+        // Remove ONLY old cached leaderboard data from visitor's browser; keep all other data/settings intact
+        clearOldLeaderboardBrowserCache();
+
         const savedTheme = localStorage.getItem('theme') || 'light';
         document.body.setAttribute('data-theme', savedTheme);
         document.getElementById('themeBtn').innerText = savedTheme === 'dark' ? '☀️' : '🌙';
@@ -1875,6 +1881,7 @@
         updateLiveWidgets();
         displayData();
         renderLeaderboard();
+        syncLeaderboardFromGitHub();
         openPodiumWelcomeModal();
         setupKeyboardShortcuts();
 
@@ -2199,9 +2206,22 @@
     }
 
     /* ---------------------------------------------------- */
-    /* GLOBAL LEADERBOARD (PROFILES FROM GOOGLE DRIVE)      */
+    /* GLOBAL LEADERBOARD (LIVE SYNCED FROM GITHUB SOURCE)  */
     /* ---------------------------------------------------- */
-    const LEADERBOARD_STORAGE_KEY = 'turk_leaderboard_profiles_v6';
+    let liveRawLeaderboardProfiles = null;
+
+    function clearOldLeaderboardBrowserCache() {
+        try {
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith('turk_leaderboard_profiles')) {
+                    keysToRemove.push(key);
+                }
+            }
+            keysToRemove.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+    }
 
     function buildDriveImageUrls(driveId) {
         return {
@@ -2211,9 +2231,8 @@
         };
     }
 
-    function getDefaultLeaderboardProfiles() {
-        const avatarColors = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#dc2626', '#2563eb', '#0891b2', '#4f46e5', '#be123c'];
-        const rawProfiles = [
+    function getDefaultRawLeaderboardProfiles() {
+        return [
             { id: 'lb_1', name: 'Mamunur Rashid', percent: 95.5, driveId: '1mhOMd-tl1nslrYTri0MQ5ln-pPLoWzBY', tasks: 205, streak: 10 },
             { id: 'lb_2', name: 'Shofikul Islam', percent: 123.5, driveId: '1VHJwjzdKOC4-vVp5sLSCbirPGT_iyiJz', tasks: 268, streak: 14 },
             { id: 'lb_3', name: 'Mustakim Billah', percent: 141.8, driveId: '1BGAfAC1BVwhIU2MrXNrs_mdGq1dII194', tasks: 312, streak: 17 },
@@ -2226,38 +2245,72 @@
             { id: 'lb_10', name: 'Tanzimul islam', percent: 114.1, driveId: '1FNK-O7vi81Qpm6wwcVdZnehO7EgkfQGf', tasks: 245, streak: 12 },
             { id: 'lb_11', name: 'Said Sheikh', percent: 109, driveId: '1tb23WYaFFiebV6117ze-G_zBs5aU671H', tasks: 234, streak: 11 },
             { id: 'lb_12', name: 'A.S Sowrav', percent: 0, driveId: '1dF85b3k1cG2edMbYpC06gLkPPBX1aG_c', tasks: 0, streak: 0 },
-            { id: 'lb_13', name: 'Ti- Mubasshir', percent: 136.2, driveId: '10G9YH52_O7e8GxEtD2W2woLra40oWWWW', tasks: 600, streak: 0 },
+            { id: 'lb_13', name: 'Ti- Mubasshir', percent: 136.2, driveId: '10G9YH52_O7e8GxEtD2W2woLra40oWWWW', tasks: 0, streak: 0 },
             { id: 'lb_14', name: 'Safiya Tarannum', percent: 0, driveId: '1TqJ5ySjBB2NK99GSNN0KZHLNJ5qfQNVr', tasks: 0, streak: 0 }
         ];
+    }
 
-        return rawProfiles.map((item, idx) => {
-            const urls = buildDriveImageUrls(item.driveId);
+    function formatRawLeaderboardProfiles(rawList) {
+        const avatarColors = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#dc2626', '#2563eb', '#0891b2', '#4f46e5', '#be123c'];
+        return rawList.map((item, idx) => {
+            const urls = item.driveId ? buildDriveImageUrls(item.driveId) : { primary: item.photo || '', fallback1: '', fallback2: '' };
             return {
-                id: item.id,
+                id: item.id || ('lb_' + (idx + 1)),
                 name: item.name,
                 percent: item.percent,
                 photo: urls.primary,
                 fallback1: urls.fallback1,
                 fallback2: urls.fallback2,
                 offlineAvatar: buildOfflineAvatarDataUri(item.name, avatarColors[idx % avatarColors.length]),
-                tasks: item.tasks,
-                streak: item.streak,
-                delta: 0
+                tasks: item.tasks || 0,
+                streak: item.streak || 0,
+                delta: item.delta || 0
             };
         });
     }
 
+    function getDefaultLeaderboardProfiles() {
+        return formatRawLeaderboardProfiles(getDefaultRawLeaderboardProfiles());
+    }
+
     function getLeaderboardProfiles() {
-        let profiles = JSON.parse(localStorage.getItem(LEADERBOARD_STORAGE_KEY));
-        if (!profiles || !Array.isArray(profiles) || profiles.length === 0) {
-            profiles = getDefaultLeaderboardProfiles();
-            localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(profiles));
+        // Always read directly from the latest GitHub code (never from browser localStorage)
+        if (Array.isArray(liveRawLeaderboardProfiles) && liveRawLeaderboardProfiles.length > 0) {
+            return formatRawLeaderboardProfiles(liveRawLeaderboardProfiles);
         }
-        return profiles;
+        return getDefaultLeaderboardProfiles();
     }
 
     function saveLeaderboardProfiles(list) {
-        localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(list));
+        liveRawLeaderboardProfiles = list;
+    }
+
+    async function syncLeaderboardFromGitHub() {
+        try {
+            if (!window.location || !window.location.protocol.startsWith('http')) return;
+            const cacheBusterUrl = window.location.pathname + (window.location.search ? window.location.search + '&' : '?') + '_lb_sync=' + Date.now();
+            const response = await fetch(cacheBusterUrl, {
+                cache: 'no-store',
+                headers: {
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache'
+                }
+            });
+            if (!response.ok) return;
+            const htmlText = await response.text();
+            const match = htmlText.match(/function\s+getDefaultRawLeaderboardProfiles\s*\(\)\s*\{\s*return\s*(\[[\s\S]*?\]);\s*\}/);
+            if (!match || !match[1]) return;
+
+            const parsedList = (new Function('return ' + match[1]))();
+            if (!Array.isArray(parsedList) || parsedList.length === 0) return;
+
+            const currentRaw = liveRawLeaderboardProfiles || getDefaultRawLeaderboardProfiles();
+            if (JSON.stringify(parsedList) !== JSON.stringify(currentRaw)) {
+                liveRawLeaderboardProfiles = parsedList;
+                clearOldLeaderboardBrowserCache();
+                renderLeaderboard();
+            }
+        } catch (e) {}
     }
 
     function handleLeaderboardImgError(imgEl) {
@@ -3104,7 +3157,6 @@
         const data = {
             accounts: getAccounts(),
             paragraphs: getParagraphs(),
-            leaderboard: getLeaderboardProfiles(),
             accTimers: JSON.parse(localStorage.getItem('accTimers')) || {},
             runningLogs: JSON.parse(localStorage.getItem('runningLogs')) || [],
             finalLogs: JSON.parse(localStorage.getItem('finalLogs')) || []
@@ -3127,7 +3179,6 @@
                 const data = JSON.parse(e.target.result);
                 if (data.accounts) localStorage.setItem('turk_accounts', JSON.stringify(data.accounts));
                 if (data.paragraphs) localStorage.setItem('turk_paragraphs', JSON.stringify(data.paragraphs));
-                if (data.leaderboard) saveLeaderboardProfiles(data.leaderboard);
                 if (data.accTimers) localStorage.setItem('accTimers', JSON.stringify(data.accTimers));
                 if (data.runningLogs) localStorage.setItem('runningLogs', JSON.stringify(data.runningLogs));
                 if (data.finalLogs) localStorage.setItem('finalLogs', JSON.stringify(data.finalLogs));
